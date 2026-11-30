@@ -3,9 +3,10 @@ package com.mybury.waver.repository;
 import com.mybury.waver.common.code.YesNo;
 import com.mybury.waver.domain.Bucket;
 import com.mybury.waver.domain.vo.BucketGoalCount;
+import jakarta.persistence.LockModeType;
 import jakarta.transaction.Transactional;
-import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
@@ -15,8 +16,6 @@ import java.util.Optional;
 public interface BucketRepository extends JpaRepository<Bucket, Long>, BucketRepositoryCustom {
 
   List<Bucket> findByUserId(Long userId);
-
-  List<Bucket> findByUserIdAndDeleted(Long userId, YesNo deleted, Sort sort);
 
   @Modifying
   @Transactional
@@ -30,6 +29,10 @@ public interface BucketRepository extends JpaRepository<Bucket, Long>, BucketRep
 
   @Query("SELECT bucket FROM Bucket bucket LEFT JOIN FETCH bucket.category WHERE bucket.id = :id AND bucket.deleted = :deleted")
   Optional<Bucket> findByIdAndDeleted(Long id, YesNo deleted);
+
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
+  @Query("SELECT b FROM Bucket b WHERE b.id = :id AND b.deleted = com.mybury.waver.common.code.YesNo.N")
+  Optional<Bucket> findForUpdate(long id);
 
   Optional<Bucket> findByIdAndDeletedAndScrapYn(Long id, YesNo deleted, YesNo scrapYn);
 

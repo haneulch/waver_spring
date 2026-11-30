@@ -57,13 +57,12 @@ public class BucketService {
 
   @Transactional
   public BucketDetailResponse create(long userId, BucketCreateRequest request) {
+    Bucket bucket = request.toBucket(userId);
+    normalizeTogetherBucket(bucket);
     int imageCount = ObjectUtils.isEmpty(request.images()) ? 0 : request.images().size();
     checkSaveLimits(userId, imageCount,
         imageCount > 1,
         StringUtils.hasText(request.friendUserIds()));
-
-    Bucket bucket = request.toBucket(userId);
-    normalizeTogetherBucket(bucket);
 
     if (!ObjectUtils.isEmpty(request.images())) {
       String imageUrl = request.images().stream().map(fileUploadUtils::uploadFile)
@@ -192,7 +191,7 @@ public class BucketService {
 
   @Transactional
   public BucketDetailResponse update(long id, long userId, BucketUpdateRequest request) {
-    Bucket bucket = bucketRepository.findByIdAndDeleted(id, YesNo.N)
+    Bucket bucket = bucketRepository.findForUpdate(id)
         .orElseThrow(() -> new WaverException(ResultCode.NOT_FOUND));
     if (!bucket.getUserId().equals(userId)) {
       throw new WaverException(ResultCode.FORBIDDEN);
@@ -221,12 +220,12 @@ public class BucketService {
     if (request.scrapYn() != null) {
       bucket.setScrapYn(request.scrapYn());
     }
+    normalizeTogetherBucket(bucket);
     if (!ObjectUtils.isEmpty(request.images())) {
       String imageUrl = request.images().stream().map(fileUploadUtils::uploadFile)
           .collect(Collectors.joining(","));
       bucket.setImgUrl(imageUrl);
     }
-    normalizeTogetherBucket(bucket);
     syncBucketMembers(bucket);
     bucketRepository.commit();
     return bucketDetail(id, userId);
@@ -249,16 +248,7 @@ public class BucketService {
     List<Bucket> buckets = findBuckets(targetUserId, request, reportedBucketIds);
 
     // 함께하기 버킷은 조회자 본인의 참여자 진행도로 표시한다
-    List<Long> togetherBucketIds = buckets.stream()
-        .filter(Bucket::isTogether)
-        .map(Bucket::getId)
-        .toList();
-    Map<Long, BucketMember> memberByBucketId = togetherBucketIds.isEmpty()
-        ? Map.of()
-        : bucketMemberRepository.findByUserIdAndBucketIdIn(userId, togetherBucketIds).stream()
-            .collect(Collectors.toMap(BucketMember::getBucketId, Function.identity()));
-
-    return BucketResponse.of(buckets, memberByBucketId);
+    return BucketResponse.of(buckets, bucketMemberRepository.membersByBucketId(userId, buckets));
   }
 
   private List<Bucket> findBuckets(Long targetUserId, BucketRequest request, List<Long> reportedBucketIds) {
@@ -407,7 +397,7 @@ public class BucketService {
 
   // 달성 횟수는 소유자 또는 함께하기(TOGETHER) 친구만 변경할 수 있다
   private Bucket getBucketForCount(long id, long userId) {
-    Bucket bucket = bucketRepository.findByIdAndDeleted(id, YesNo.N)
+    Bucket bucket = bucketRepository.findForUpdate(id)
         .orElseThrow(() -> new WaverException(ResultCode.NOT_FOUND));
 
     if (!bucketAccessPolicy.isOwner(bucket, userId) && !bucketAccessPolicy.isParticipant(bucket, userId)) {
@@ -438,8 +428,12 @@ public class BucketService {
    * type을 그대로 믿으면 참여자 row/초대 알림이 만들어지지 않고 달성 진행도가 공유된다)
    */
   private void normalizeTogetherBucket(Bucket bucket) {
-    if (bucket.isTogether()) {
+    if (bucket.getExposureStatus() == ExposureStatus.PARTICIPANTS) {
+      bucket.setFriendUserIds(participantIds(bucket));
+    } else if (bucket.isTogether()) {
       bucket.setExposureStatus(ExposureStatus.PUBLIC);
+    }
+    if (bucket.isTogether()) {
       // CHALLENGE는 그대로 둔다 (동작은 isTogether() 기준이라 영향 없고, 앱 표시 타입만 보존)
       if (bucket.getType() == ContentType.ORIGINAL) {
         bucket.setType(ContentType.TOGETHER);
@@ -447,6 +441,31 @@ public class BucketService {
     } else if (bucket.getType() == ContentType.TOGETHER) {
       bucket.setType(ContentType.ORIGINAL);
     }
+  }
+
+  private String participantIds(Bucket bucket) {
+    if (!bucket.isTogether()) {
+      throw new WaverException(ResultCode.BAD_REQUEST);
+    }
+    Set<Long> friends = new LinkedHashSet<>();
+    for (String value : bucket.getFriendUserIds().split(",", -1)) {
+      long id;
+      try {
+        id = Long.parseLong(value.trim());
+      } catch (NumberFormatException e) {
+        throw new WaverException(ResultCode.BAD_REQUEST);
+      }
+      if (id <= 0) {
+        throw new WaverException(ResultCode.BAD_REQUEST);
+      }
+      if (id != bucket.getUserId()) {
+        friends.add(id);
+      }
+    }
+    if (friends.isEmpty()) {
+      throw new WaverException(ResultCode.BAD_REQUEST);
+    }
+    return friends.stream().map(String::valueOf).collect(Collectors.joining(","));
   }
 
   /**

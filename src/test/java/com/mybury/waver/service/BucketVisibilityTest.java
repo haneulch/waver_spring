@@ -3,10 +3,12 @@ package com.mybury.waver.service;
 import com.mybury.waver.common.code.ContentType;
 import com.mybury.waver.common.code.ExposureStatus;
 import com.mybury.waver.common.code.PremiumStatus;
+import com.mybury.waver.common.code.ResultCode;
 import com.mybury.waver.common.code.YesNo;
 import com.mybury.waver.domain.Bucket;
 import com.mybury.waver.domain.Category;
 import com.mybury.waver.domain.User;
+import com.mybury.waver.exception.WaverException;
 import com.mybury.waver.repository.BucketMemberRepository;
 import com.mybury.waver.repository.BucketRepository;
 import com.mybury.waver.repository.CategoryRepository;
@@ -22,11 +24,15 @@ import com.mybury.waver.web.message.v1.bucket.BucketUpdateRequest;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.context.ApplicationEventPublisher;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -35,16 +41,18 @@ class BucketVisibilityTest {
 
     private final BucketRepository buckets = mock(BucketRepository.class);
     private final UserRepository users = mock(UserRepository.class);
+    private final FollowRepository follows = mock(FollowRepository.class);
     private final BucketService service = new BucketService(mock(FileUploadUtils.class), buckets,
             mock(LikeBucketRepository.class), mock(ReportRepository.class), users, mock(FreeTierRepository.class),
             mock(BucketMemberRepository.class), mock(CategoryRepository.class),
-            new BucketAccessPolicy(mock(FollowRepository.class)), mock(ApplicationEventPublisher.class));
+            new BucketAccessPolicy(follows), mock(ApplicationEventPublisher.class));
     private Bucket saved;
 
     @BeforeEach
     void setUp() {
         when(users.findById(1L)).thenReturn(Optional.of(User.builder().id(1L)
                 .premiumStatus(PremiumStatus.ACTIVE).build()));
+        when(buckets.findForUpdate(10L)).thenAnswer(invocation -> Optional.of(saved));
         when(buckets.findByIdAndDeleted(10L, YesNo.N)).thenAnswer(invocation -> Optional.of(saved));
         when(buckets.save(any(Bucket.class))).thenAnswer(invocation -> {
             saved = invocation.getArgument(0);
@@ -56,8 +64,8 @@ class BucketVisibilityTest {
     }
 
     @ParameterizedTest
-    @EnumSource(ExposureStatus.class)
-    void togetherCreateIsAlwaysPublic(ExposureStatus requested) {
+    @EnumSource(value = ExposureStatus.class, names = "PARTICIPANTS", mode = EnumSource.Mode.EXCLUDE)
+    void legacyTogetherCreateIsPublic(ExposureStatus requested) {
         BucketDetailResponse response = service.create(1L, createRequest(requested, "2"));
 
         assertThat(saved.getExposureStatus()).isEqualTo(ExposureStatus.PUBLIC);
@@ -66,7 +74,7 @@ class BucketVisibilityTest {
     }
 
     @ParameterizedTest
-    @EnumSource(ExposureStatus.class)
+    @EnumSource(value = ExposureStatus.class, names = "PARTICIPANTS", mode = EnumSource.Mode.EXCLUDE)
     void regularCreatePreservesRequestedExposure(ExposureStatus requested) {
         BucketDetailResponse response = service.create(1L, createRequest(requested, null));
 
@@ -75,8 +83,8 @@ class BucketVisibilityTest {
     }
 
     @ParameterizedTest
-    @EnumSource(ExposureStatus.class)
-    void togetherUpdateIsAlwaysPublic(ExposureStatus requested) {
+    @EnumSource(value = ExposureStatus.class, names = "PARTICIPANTS", mode = EnumSource.Mode.EXCLUDE)
+    void legacyTogetherUpdateIsPublic(ExposureStatus requested) {
         saved = existingBucket("2");
 
         BucketDetailResponse response = service.update(10L, 1L, updateRequest(requested, "2"));
@@ -86,7 +94,7 @@ class BucketVisibilityTest {
     }
 
     @ParameterizedTest
-    @EnumSource(ExposureStatus.class)
+    @EnumSource(value = ExposureStatus.class, names = "PARTICIPANTS", mode = EnumSource.Mode.EXCLUDE)
     void removingParticipantsRestoresRequestedExposure(ExposureStatus requested) {
         saved = existingBucket("2");
         saved.setType(ContentType.TOGETHER);
@@ -99,8 +107,8 @@ class BucketVisibilityTest {
     }
 
     @ParameterizedTest
-    @EnumSource(ExposureStatus.class)
-    void copiedTogetherBucketsArePublic(ExposureStatus sourceExposure) {
+    @EnumSource(value = ExposureStatus.class, names = "PARTICIPANTS", mode = EnumSource.Mode.EXCLUDE)
+    void legacyTogetherCopiesArePublic(ExposureStatus sourceExposure) {
         Bucket source = existingBucket("2");
         source.setExposureStatus(sourceExposure);
 
@@ -117,6 +125,48 @@ class BucketVisibilityTest {
         source.setExposureStatus(sourceExposure);
 
         assertThat(Bucket.copy(source, 3L, 4L).getExposureStatus()).isEqualTo(ExposureStatus.PRIVATE);
+    }
+
+    @Test
+    void onlyOwnerAndCurrentParticipantsCanReadTheSharedBucket() {
+        when(follows.existsByUserIdAndFollowUserId(1L, 4L)).thenReturn(true);
+        when(follows.existsByUserIdAndFollowUserId(4L, 1L)).thenReturn(true);
+
+        BucketDetailResponse created = service.create(1L, createRequest(ExposureStatus.PARTICIPANTS, "2, 3"));
+        assertThat(created.exposureStatus()).isEqualTo(ExposureStatus.PARTICIPANTS);
+        assertThat(service.bucketDetail(10L, 2L).exposureStatus()).isEqualTo(ExposureStatus.PARTICIPANTS);
+        assertThat(service.bucketDetail(10L, 3L).exposureStatus()).isEqualTo(ExposureStatus.PARTICIPANTS);
+        assertThatThrownBy(() -> service.bucketDetail(10L, 4L))
+                .isInstanceOf(WaverException.class).hasMessage(ResultCode.FORBIDDEN.getDescription());
+
+        service.update(10L, 1L, updateRequest(ExposureStatus.PARTICIPANTS, "3"));
+        assertThatThrownBy(() -> service.bucketDetail(10L, 2L))
+                .isInstanceOf(WaverException.class).hasMessage(ResultCode.FORBIDDEN.getDescription());
+        service.update(10L, 1L, updateRequest(ExposureStatus.PUBLIC, "3"));
+        assertThat(service.bucketDetail(10L, 4L).exposureStatus()).isEqualTo(ExposureStatus.PUBLIC);
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = {"1", "2,x", "0", "2,", "999999999999999999999"})
+    void participantsExposureRequiresValidFriendIds(String friends) {
+        assertThatThrownBy(() -> service.create(1L, createRequest(ExposureStatus.PARTICIPANTS, friends)))
+                .isInstanceOf(WaverException.class).hasMessage(ResultCode.BAD_REQUEST.getDescription());
+        saved = existingBucket("2");
+        assertThatThrownBy(() -> service.update(10L, 1L, updateRequest(ExposureStatus.PARTICIPANTS, friends)))
+                .isInstanceOf(WaverException.class).hasMessage(ResultCode.BAD_REQUEST.getDescription());
+    }
+
+    @Test
+    void participantOnlyScrapBecomesPersonalAndPrivate() {
+        Bucket source = existingBucket("2,3");
+        source.setType(ContentType.TOGETHER);
+        source.setExposureStatus(ExposureStatus.PARTICIPANTS);
+        Bucket copy = Bucket.copy(source, 2L, 4L);
+
+        assertThat(copy.getExposureStatus()).isEqualTo(ExposureStatus.PRIVATE);
+        assertThat(copy.getType()).isEqualTo(ContentType.ORIGINAL);
+        assertThat(copy.isTogether()).isFalse();
     }
 
     private Bucket existingBucket(String friendIds) {

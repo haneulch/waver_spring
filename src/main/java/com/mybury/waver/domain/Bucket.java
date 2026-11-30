@@ -58,7 +58,7 @@ public class Bucket extends BaseEntity {
 
   @Builder.Default
   @Enumerated(value = EnumType.STRING)
-  @Column(length = 10, nullable = false)
+  @Column(length = 16, nullable = false)
   private ExposureStatus exposureStatus = ExposureStatus.PRIVATE;
 
   @Builder.Default
@@ -137,19 +137,21 @@ public class Bucket extends BaseEntity {
   }
 
   public static Bucket copy(Bucket bucket, long userId, long categoryId) {
+    boolean participantOnly = bucket.getExposureStatus() == ExposureStatus.PARTICIPANTS;
+    boolean sharedCopy = bucket.isTogether() && !participantOnly;
     return Bucket.builder()
         .title(bucket.getTitle())
         .memo(bucket.getMemo())
         .userId(userId)
         .categoryId(categoryId)
-        .type(bucket.getType())
-        .exposureStatus(bucket.isTogether() ? ExposureStatus.PUBLIC : ExposureStatus.PRIVATE)
+        .type(participantOnly && bucket.getType() == ContentType.TOGETHER ? ContentType.ORIGINAL : bucket.getType())
+        .exposureStatus(sharedCopy ? ExposureStatus.PUBLIC : ExposureStatus.PRIVATE)
         .targetDate(bucket.getTargetDate())
         .dDay(bucket.getDDay())
         .goalCount(bucket.getGoalCount())
         .imgUrl(bucket.getImgUrl())
         .keywords(bucket.getKeywords())
-        .friendUserIds(bucket.getFriendUserIds())
+        .friendUserIds(sharedCopy ? bucket.getFriendUserIds() : null)
         .build();
   }
 }

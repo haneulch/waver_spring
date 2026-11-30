@@ -26,7 +26,7 @@ public class ExploreController {
     private final ExploreService exploreService;
 
     @Operation(summary = "통합 검색",
-        description = "제목이 일치하는 공개 버킷과 이름이 일치하는 사용자를 함께 반환합니다. 검색어는 최근 검색어에 자동 저장됩니다.")
+        description = "제목이 일치하는 전체 공개 버킷과 내가 작성하거나 참여한 참여자 공개 버킷과 이름이 일치하는 사용자를 함께 반환합니다. 검색어는 최근 검색어에 자동 저장됩니다.")
     @GetMapping
     public ExploreResponse explore(@Parameter(hidden = true) @UserId Long userId, @RequestParam String query) {
         return exploreService.search(userId, query);

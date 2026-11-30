@@ -31,7 +31,7 @@ public class BucketAccessPolicy {
     return switch (bucket.getExposureStatus()) {
       case PUBLIC -> true;
       case FOLLOWER -> isMutualFollow(userId, bucket.getUserId());
-      case PRIVATE -> false;
+      case PRIVATE, PARTICIPANTS -> false;
     };
   }
 

@@ -15,6 +15,8 @@ import jakarta.persistence.criteria.Path;
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.repository.query.QueryUtils;
 import org.springframework.stereotype.Repository;
 import org.springframework.util.StringUtils;
 
@@ -51,12 +53,7 @@ public class BucketRepositoryImpl implements BucketRepositoryCustom {
 
     if (userId != null) {
       // 내가 만든 버킷 + 내가 참여자(bucket_member)로 등록된 TOGETHER 버킷
-      Predicate isOwner = cb.equal(root.get("userId"), userId);
-      Subquery<Long> memberBucketIds = query.subquery(Long.class);
-      Root<BucketMember> member = memberBucketIds.from(BucketMember.class);
-      memberBucketIds.select(member.get("bucketId"))
-          .where(cb.equal(member.get("userId"), userId));
-      predicates.add(cb.or(isOwner, root.get("id").in(memberBucketIds)));
+      predicates.add(ownedOrJoined(query, root, userId));
     }
 
     if (excludedBucketIds != null && !excludedBucketIds.isEmpty()) {
@@ -176,6 +173,35 @@ public class BucketRepositoryImpl implements BucketRepositoryCustom {
       predicates.add(cb.lessThanOrEqualTo(root.get("id"), nextKey));
     }
 
+    predicates.add(cb.or(publicOrParticipant(query, root, myUserId),
+        mutualFollower(query, root, myUserId)));
+
+    query.select(root).where(cb.and(predicates.toArray(new Predicate[0])));
+
+    List<Order> orders = new ArrayList<>();
+    orders.add(cb.desc(root.get("id")));
+    query.orderBy(orders);
+
+    return em.createQuery(query).setMaxResults(FEED_PAGE_SIZE).getResultList();
+  }
+
+  private Predicate ownedOrJoined(CriteriaQuery<Bucket> query, Root<Bucket> root, long userId) {
+    CriteriaBuilder cb = em.getCriteriaBuilder();
+    Subquery<Long> ids = query.subquery(Long.class);
+    Root<BucketMember> member = ids.from(BucketMember.class);
+    ids.select(member.get("bucketId")).where(cb.equal(member.get("userId"), userId));
+    return cb.or(cb.equal(root.get("userId"), userId), root.get("id").in(ids));
+  }
+
+  private Predicate publicOrParticipant(CriteriaQuery<Bucket> query, Root<Bucket> root, long userId) {
+    CriteriaBuilder cb = em.getCriteriaBuilder();
+    return cb.or(cb.equal(root.get("exposureStatus"), ExposureStatus.PUBLIC),
+        cb.and(cb.equal(root.get("exposureStatus"), ExposureStatus.PARTICIPANTS),
+            ownedOrJoined(query, root, userId)));
+  }
+
+  private Predicate mutualFollower(CriteriaQuery<Bucket> query, Root<Bucket> root, long myUserId) {
+    CriteriaBuilder cb = em.getCriteriaBuilder();
     // 맞팔인 사용자의 FOLLOWER 공개 버킷도 포함
     // mutual follow: I follow them AND they follow me
     Subquery<Long> iFollowThem = query.subquery(Long.class);
@@ -188,25 +214,33 @@ public class BucketRepositoryImpl implements BucketRepositoryCustom {
     theyFollowMe.select(theyFollowMeRoot.get("userId"))
         .where(cb.equal(theyFollowMeRoot.get("followUserId"), myUserId));
 
-    Predicate isPublic = cb.equal(root.get("exposureStatus"), ExposureStatus.PUBLIC);
-    Predicate isMutualFollowerBucket = cb.and(
+    return cb.and(
         cb.equal(root.get("exposureStatus"), ExposureStatus.FOLLOWER),
         root.get("userId").in(iFollowThem),
         root.get("userId").in(theyFollowMe)
     );
-    predicates.add(cb.or(isPublic, isMutualFollowerBucket));
-
-    query.select(root).where(cb.and(predicates.toArray(new Predicate[0])));
-
-    List<Order> orders = new ArrayList<>();
-    orders.add(cb.desc(root.get("id")));
-    query.orderBy(orders);
-
-    return em.createQuery(query).setMaxResults(FEED_PAGE_SIZE).getResultList();
   }
 
   @Override
-  public List<Bucket> search(String text, List<Long> excludedBucketIds) {
+  public List<Bucket> findProfile(long profileId, long viewerId, Sort sort) {
+    CriteriaBuilder cb = em.getCriteriaBuilder();
+    CriteriaQuery<Bucket> query = cb.createQuery(Bucket.class);
+    Root<Bucket> root = query.from(Bucket.class);
+    List<Predicate> predicates = new ArrayList<>();
+    predicates.add(cb.equal(root.get("deleted"), YesNo.N));
+    predicates.add(ownedOrJoined(query, root, profileId));
+    if (profileId != viewerId) {
+      predicates.add(cb.or(ownedOrJoined(query, root, viewerId),
+          cb.equal(root.get("exposureStatus"), ExposureStatus.PUBLIC),
+          mutualFollower(query, root, viewerId)));
+    }
+    query.select(root).where(cb.and(predicates.toArray(new Predicate[0])))
+        .orderBy(QueryUtils.toOrders(sort, root, cb));
+    return em.createQuery(query).getResultList();
+  }
+
+  @Override
+  public List<Bucket> search(long viewerId, String text, List<Long> excludedBucketIds) {
     CriteriaBuilder cb = em.getCriteriaBuilder();
     CriteriaQuery<Bucket> query = cb.createQuery(Bucket.class);
     Root<Bucket> root = query.from(Bucket.class);
@@ -216,7 +250,7 @@ public class BucketRepositoryImpl implements BucketRepositoryCustom {
     String likePattern = "%" + text + "%";
     predicates.add(cb.like(root.get("title"), likePattern));
     predicates.add(cb.equal(root.get("deleted"), YesNo.N));
-    predicates.add(cb.equal(root.get("exposureStatus"), ExposureStatus.PUBLIC));
+    predicates.add(publicOrParticipant(query, root, viewerId));
 
     if (excludedBucketIds != null && !excludedBucketIds.isEmpty()) {
       predicates.add(cb.not(root.get("id").in(excludedBucketIds)));

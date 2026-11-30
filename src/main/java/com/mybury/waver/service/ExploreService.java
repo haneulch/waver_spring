@@ -36,7 +36,7 @@ public class ExploreService {
     List<Long> reportedBucketIds =
         reportRepository.findBucketlistIdsByReportUserIdAndReportType(userId, ReportType.BUCKET);
 
-    List<Bucket> buckets = bucketRepository.search(query, reportedBucketIds);
+    List<Bucket> buckets = bucketRepository.search(userId, query, reportedBucketIds);
     List<User> users = userRepository.findByNameContaining(query);
     List<Follow> follows = followRepository.findByUserIdOrFollowUserId(userId, userId);
 

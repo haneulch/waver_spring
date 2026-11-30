@@ -19,7 +19,7 @@ public record BucketCreateRequest(
     ContentType bucketType,
 
     @NotNull
-    @Schema(description = "공개여부(함께할 친구 지정 시 PUBLIC으로 고정)", implementation = ExposureStatus.class)
+    @Schema(description = "공개 범위. 함께하기는 PUBLIC 또는 PARTICIPANTS(작성자와 지정 친구만 공개). 기존 함께하기 요청의 PRIVATE·FOLLOWER는 PUBLIC으로 저장", implementation = ExposureStatus.class)
     ExposureStatus exposureStatus,
 
     @NotBlank

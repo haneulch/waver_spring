@@ -4,6 +4,7 @@ import com.mybury.waver.domain.Bucket;
 import com.mybury.waver.web.message.v1.bucket.BucketRequest;
 
 import java.util.List;
+import org.springframework.data.domain.Sort;
 
 public interface BucketRepositoryCustom {
 
@@ -13,7 +14,9 @@ public interface BucketRepositoryCustom {
 
   List<Bucket> findFeed(List<String> keywords, Long myUserId, Long nextKey, List<Long> excludedBucketIds);
 
-  List<Bucket> search(String text, List<Long> excludedBucketIds);
+  List<Bucket> findProfile(long profileId, long viewerId, Sort sort);
+
+  List<Bucket> search(long viewerId, String text, List<Long> excludedBucketIds);
 
   void commit();
 }

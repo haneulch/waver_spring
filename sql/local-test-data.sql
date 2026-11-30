@@ -115,7 +115,7 @@ CREATE TABLE `bucket` (
   user_id         BIGINT       NULL,
   category_id     BIGINT       NULL,
   type            VARCHAR(10)  NOT NULL DEFAULT 'ORIGINAL',
-  exposure_status VARCHAR(10)  NOT NULL DEFAULT 'PRIVATE',
+  exposure_status VARCHAR(16)  NOT NULL DEFAULT 'PRIVATE',
   pin             VARCHAR(1)   NOT NULL DEFAULT 'N',
   status          VARCHAR(10)  NOT NULL DEFAULT 'PROGRESS',
   scrap_yn        VARCHAR(1)   NOT NULL DEFAULT 'N',

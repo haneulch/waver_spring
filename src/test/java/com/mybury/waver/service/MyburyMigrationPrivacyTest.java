@@ -14,6 +14,8 @@ import com.mybury.waver.domain.mybury.MyburyBucketlist;
 import com.mybury.waver.domain.mybury.MyburyUser;
 import com.mybury.waver.repository.BadgeRepository;
 import com.mybury.waver.repository.BucketRepository;
+import com.mybury.waver.repository.BucketMemberRepository;
+import org.springframework.data.domain.Sort;
 import com.mybury.waver.repository.CategoryRepository;
 import com.mybury.waver.repository.FollowRepository;
 import com.mybury.waver.repository.MigrationInfoRepository;
@@ -78,7 +80,8 @@ class MyburyMigrationPrivacyTest {
         when(badges.findByUserIdAndSelectYn(1L, YesNo.Y)).thenReturn(Optional.of(Badge.builder()
                 .user(owner).badgeType(BadgeType.builder().title("badge").build()).build()));
         FollowRepository follows = mock(FollowRepository.class);
-        MyService profiles = new MyService(buckets, follows, badges, users, new BucketAccessPolicy(follows));
+        when(buckets.findProfile(1L, 1L, Sort.unsorted())).thenReturn(saved);
+        MyService profiles = new MyService(buckets, follows, badges, mock(BucketMemberRepository.class));
         ObjectMapper mapper = new ObjectMapper();
         JsonNode stranger = mapper.valueToTree(profiles.getOther(1L, 2L)).path("bucketInfo");
         JsonNode own = mapper.valueToTree(profiles.getOther(1L, 1L)).path("bucketInfo");

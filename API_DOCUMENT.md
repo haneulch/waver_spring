@@ -190,8 +190,10 @@ FCM 토큰 업데이트
 | categoryId  | Long    | ✅       | 카테고리 ID           |
 | goalCount   | Integer | ❌       | 목표 달성 횟수         |
 | image       | File    | ❌       | 첨부 이미지            |
-| exposureStatus | String | ✅       | `PRIVATE`, `PUBLIC`, `FOLLOWER`(맞팔 공개). 함께하기는 요청값과 관계없이 `PUBLIC` |
+| exposureStatus | String | ✅       | 일반 버킷은 `PRIVATE`, `PUBLIC`, `FOLLOWER`(맞팔 공개). 함께하기는 `PUBLIC` 또는 `PARTICIPANTS`(작성자와 지정 친구만 공개). 기존 함께하기 요청의 `PRIVATE`·`FOLLOWER`는 `PUBLIC`으로 처리 |
 | friendUserIds | String | ❌       | 함께할 친구 ID 목록(쉼표 구분) |
+
+함께하는 친구만 공개하려면 등록·수정 시 `exposureStatus=PARTICIPANTS`와 참여할 친구의 `friendUserIds`를 함께 보냅니다. 편집 화면은 상세 응답의 `exposureStatus`로 초기화해야 합니다. 피드에는 다른 작성자의 참여 버킷이 표시되며, 내 목록과 친구 프로필에는 작성·참여 버킷 중 조회자가 볼 수 있는 항목이 표시됩니다.
 
 **Response** `200 OK` — `BucketDetailResponse`
 

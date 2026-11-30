@@ -12,7 +12,8 @@ import com.mybury.waver.exception.WaverException;
 import com.mybury.waver.repository.BadgeRepository;
 import com.mybury.waver.repository.BucketRepository;
 import com.mybury.waver.repository.FollowRepository;
-import com.mybury.waver.repository.UserRepository;
+import com.mybury.waver.repository.BucketMemberRepository;
+import com.mybury.waver.web.message.v1.bucket.BucketResponse;
 import com.mybury.waver.web.message.v1.my.MyResponse;
 import com.mybury.waver.web.message.v1.my.MyWaveInfoResponse;
 import com.mybury.waver.web.message.v1.my.OtherMyResponse;
@@ -29,8 +30,7 @@ public class MyService {
   private final BucketRepository bucketRepository;
   private final FollowRepository followRepository;
   private final BadgeRepository badgeRepository;
-  private final UserRepository userRepository;
-  private final BucketAccessPolicy bucketAccessPolicy;
+  private final BucketMemberRepository bucketMemberRepository;
 
   private Badge getUserWithBadgeById(Long userId) {
     return badgeRepository.findByUserIdAndSelectYn(userId, YesNo.Y)
@@ -46,8 +46,8 @@ public class MyService {
     int followingCount = (int) followCounts.stream().filter(follow -> follow.getUserId() == userId).count();
     int followerCount = followCounts.size() - followingCount;
 
-    List<Bucket> buckets = bucketRepository.findByUserIdAndDeleted(userId, YesNo.N, bucketSort(sort));
-    return MyResponse.of(user, selected, followingCount, followerCount, buckets);
+    return MyResponse.of(user, selected, followingCount, followerCount,
+        profileBuckets(userId, userId, bucketSort(sort)));
   }
 
   private Sort bucketSort(SortType sort) {
@@ -86,10 +86,12 @@ public class MyService {
     YesNo isFollowing =
         followCounts.stream().anyMatch(follow -> follow.getUserId() == userId && follow.getFollowUserId() == otherUserId) ? YesNo.Y : YesNo.N;
 
-    List<Bucket> visibleBuckets = user.getBucketlist().stream()
-        .filter(bucket -> bucket.getDeleted() == YesNo.N)
-        .filter(bucket -> bucketAccessPolicy.canView(bucket, userId))
-        .toList();
-    return OtherMyResponse.of(user, selected, followingCount, followerCount, isFollowing, visibleBuckets);
+    return OtherMyResponse.of(user, selected, followingCount, followerCount, isFollowing,
+        profileBuckets(otherUserId, userId, Sort.unsorted()));
+  }
+
+  private BucketResponse profileBuckets(long profileId, long viewerId, Sort sort) {
+    List<Bucket> buckets = bucketRepository.findProfile(profileId, viewerId, sort);
+    return BucketResponse.of(buckets, bucketMemberRepository.membersByBucketId(profileId, buckets));
   }
 }

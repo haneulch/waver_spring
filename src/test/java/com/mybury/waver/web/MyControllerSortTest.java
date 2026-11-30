@@ -9,10 +9,9 @@ import com.mybury.waver.domain.User;
 import com.mybury.waver.repository.BadgeRepository;
 import com.mybury.waver.repository.BucketRepository;
 import com.mybury.waver.repository.FollowRepository;
-import com.mybury.waver.repository.UserRepository;
+import com.mybury.waver.repository.BucketMemberRepository;
 import com.mybury.waver.security.JwtTokenProvider;
 import com.mybury.waver.service.AlarmService;
-import com.mybury.waver.service.BucketAccessPolicy;
 import com.mybury.waver.service.MyService;
 import java.util.List;
 import java.util.Optional;
@@ -44,8 +43,7 @@ class MyControllerSortTest {
         User owner = User.builder().id(1L).bucketlist(List.of(Bucket.builder().id(99L).build())).build();
         when(badges.findByUserIdAndSelectYn(1L, YesNo.Y)).thenReturn(Optional.of(Badge.builder().user(owner)
                 .badgeType(BadgeType.builder().title("badge").build()).build()));
-        MyService service = new MyService(buckets, follows, badges, mock(UserRepository.class),
-                new BucketAccessPolicy(follows));
+        MyService service = new MyService(buckets, follows, badges, mock(BucketMemberRepository.class));
         JwtTokenProvider tokens = mock(JwtTokenProvider.class);
         when(tokens.extractToken("Bearer test-token")).thenReturn("test-token");
         when(tokens.getUserIdFromToken("test-token")).thenReturn(1L);
@@ -71,7 +69,7 @@ class MyControllerSortTest {
     }
 
     private void assertSortedRequest(MockHttpServletRequestBuilder request, Sort expected) throws Exception {
-        when(buckets.findByUserIdAndDeleted(1L, YesNo.N, expected)).thenReturn(List.of(
+        when(buckets.findProfile(1L, 1L, expected)).thenReturn(List.of(
                 Bucket.builder().id(20L).title("first from query").build(),
                 Bucket.builder().id(10L).title("second from query").build()));
 
@@ -81,6 +79,6 @@ class MyControllerSortTest {
                 .andExpect(jsonPath("$.bucketInfo.bucketlist[1].id").value(10))
                 .andExpect(jsonPath("$.bucketInfo.totalCount").value(2));
 
-        verify(buckets).findByUserIdAndDeleted(1L, YesNo.N, expected);
+        verify(buckets).findProfile(1L, 1L, expected);
     }
 }

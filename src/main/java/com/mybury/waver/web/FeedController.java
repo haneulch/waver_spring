@@ -35,7 +35,7 @@ public class FeedController {
   private final ApplicationEventPublisher publisher;
 
   @Operation(summary = "피드 조회",
-      description = "다른 사용자의 공개(또는 맞팔 공개) 버킷을 20개씩 반환합니다. 좋아요 여부(likeYn) 포함. "
+      description = "다른 사용자의 전체 공개 버킷, 맞팔 공개 버킷, 내가 참여한 참여자 공개 버킷을 20개씩 반환합니다. 좋아요 여부(likeYn) 포함. "
           + "hasNext=true면 nextKey로 다음 페이지를 요청하세요. 관심 키워드 저장이 선행되어야 합니다.")
   @ApiResponse(responseCode = "8000", description = "KEYWORD_NOT_FOUND — 저장된 관심 키워드 없음")
   @GetMapping
