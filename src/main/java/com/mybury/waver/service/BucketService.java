@@ -373,9 +373,9 @@ public class BucketService {
     }
 
     if (bucket.getGoalCount() == bucket.getUserCount() + 1) {
-      bucketRepository.complete(id, bucket.getUserId());
+      bucketRepository.complete(id, bucket.getUserId(), LocalDateTime.now());
     } else {
-      bucketRepository.achieve(id, bucket.getUserId());
+      bucketRepository.achieve(id, bucket.getUserId(), LocalDateTime.now());
     }
   }
 
@@ -392,7 +392,7 @@ public class BucketService {
       return;
     }
 
-    bucketRepository.achieveCancel(id, bucket.getUserId());
+    bucketRepository.achieveCancel(id, bucket.getUserId(), LocalDateTime.now());
   }
 
   // 달성 횟수는 소유자 또는 함께하기(TOGETHER) 친구만 변경할 수 있다
@@ -419,7 +419,7 @@ public class BucketService {
       return;
     }
 
-    bucketRepository.reset(id, userId);
+    bucketRepository.reset(id, userId, LocalDateTime.now());
   }
 
   /**
@@ -518,6 +518,6 @@ public class BucketService {
   }
 
   public void patchGoalCount(long id, long userId, int goalCount) {
-    bucketRepository.updateGoalCount(id, userId, goalCount);
+    bucketRepository.updateGoalCount(id, userId, goalCount, LocalDateTime.now());
   }
 }

@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -44,30 +45,31 @@ public interface BucketRepository extends JpaRepository<Bucket, Long>, BucketRep
   @Query(value = "UPDATE Bucket SET deleted = com.mybury.waver.common.code.YesNo.Y WHERE id = :id AND userId = :userId")
   void deleteBucket(long id, long userId);
 
+  // 벌크 UPDATE는 @LastModifiedDate를 타지 않으므로 updatedAt을 직접 넘긴다 (업데이트순 정렬 기준)
   @Modifying
   @Transactional
-  @Query(value = "UPDATE Bucket SET userCount = userCount + 1 WHERE id = :id AND userId = :userId")
-  void achieve(long id, long userId);
+  @Query(value = "UPDATE Bucket SET userCount = userCount + 1, updatedAt = :updatedAt WHERE id = :id AND userId = :userId")
+  void achieve(long id, long userId, LocalDateTime updatedAt);
 
   @Modifying
   @Transactional
-  @Query(value = "UPDATE Bucket SET userCount = userCount - 1, status = 'PROGRESS', completedDate = null WHERE id = :id AND userId = :userId")
-  void achieveCancel(long id, long userId);
+  @Query(value = "UPDATE Bucket SET userCount = userCount - 1, status = 'PROGRESS', completedDate = null, updatedAt = :updatedAt WHERE id = :id AND userId = :userId")
+  void achieveCancel(long id, long userId, LocalDateTime updatedAt);
 
   @Modifying
   @Transactional
-  @Query(value = "UPDATE Bucket SET userCount = 0, status = 'PROGRESS', completedDate = null WHERE id = :id AND userId = :userId")
-  void reset(long id, long userId);
+  @Query(value = "UPDATE Bucket SET userCount = 0, status = 'PROGRESS', completedDate = null, updatedAt = :updatedAt WHERE id = :id AND userId = :userId")
+  void reset(long id, long userId, LocalDateTime updatedAt);
 
   @Modifying
   @Transactional
-  @Query(value = "UPDATE Bucket SET userCount = goalCount, status = 'COMPLETE', completedDate = NOW() WHERE id = :id AND userId = :userId")
-  void complete(long id, long userId);
+  @Query(value = "UPDATE Bucket SET userCount = goalCount, status = 'COMPLETE', completedDate = NOW(), updatedAt = :updatedAt WHERE id = :id AND userId = :userId")
+  void complete(long id, long userId, LocalDateTime updatedAt);
 
   @Modifying
   @Transactional
-  @Query(value = "UPDATE Bucket SET goalCount = :goalCount WHERE id = :id AND userId = :userId")
-  void updateGoalCount(long id, long userId, int goalCount);
+  @Query(value = "UPDATE Bucket SET goalCount = :goalCount, updatedAt = :updatedAt WHERE id = :id AND userId = :userId")
+  void updateGoalCount(long id, long userId, int goalCount, LocalDateTime updatedAt);
 
   Optional<BucketGoalCount> findByIdAndUserId(long id, long userId);
 
